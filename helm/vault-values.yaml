@@ -1,0 +1,48 @@
+# helm upgrade --install vault hashicorp/vault -n vault --create-namespace --version 0.35.0 \
+#   -f helm/vault-values.yaml --set server.dev.devRootToken="$(openssl rand -hex 24)"
+# Dev mode: in memory, unsealed, single pod. For learning the injector flow only;
+# every secret is lost when the pod restarts. The root token is random per install
+# (never the chart's default "root") and not written down anywhere.
+server:
+  dev:
+    enabled: true
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 256Mi }
+  dataStorage: { enabled: false }
+  # Pod Security restricted. Setting these replaces the chart's defaults, so
+  # they repeat them (user 100, group 1000) and add seccomp and dropped caps.
+  statefulSet:
+    securityContext:
+      pod:
+        runAsNonRoot: true
+        runAsUser: 100
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile: { type: RuntimeDefault }
+      container:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+ui:
+  enabled: false
+injector:
+  enabled: true
+  securityContext:
+    pod:
+      runAsNonRoot: true
+      runAsUser: 100
+      runAsGroup: 1000
+      fsGroup: 1000
+      seccompProfile: { type: RuntimeDefault }
+    container:
+      allowPrivilegeEscalation: false
+      capabilities: { drop: [ALL] }
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 128Mi }
+  agentDefaults:
+    # The sidecar the injector adds to each pod; requests sized for the lab.
+    cpuRequest: "20m"
+    cpuLimit: "200m"
+    memRequest: "32Mi"
+    memLimit: "64Mi"

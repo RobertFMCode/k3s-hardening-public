@@ -1,0 +1,22 @@
+# k3s's bundled components in kube-system (CoreDNS, metrics-server,
+# local-path-provisioner, ServiceLB) meet the Pod Security baseline but not the
+# restricted profile, and k3s reapplies their manifests, so changes wouldn't
+# last. Exempt kube-system from the six restricted-only policies; the baseline
+# still applies there. Kubernetes' own Pod Security admission is usually set up
+# with the same exemption.
+apiVersion: policies.kyverno.io/v1beta1
+kind: PolicyException
+metadata:
+  name: kube-system-restricted
+  namespace: kyverno
+spec:
+  policyRefs:
+    - { name: disallow-capabilities-strict, kind: ValidatingPolicy }
+    - { name: disallow-privilege-escalation, kind: ValidatingPolicy }
+    - { name: require-run-as-nonroot, kind: ValidatingPolicy }
+    - { name: require-run-as-non-root-user, kind: ValidatingPolicy }
+    - { name: restrict-seccomp-strict, kind: ValidatingPolicy }
+    - { name: restrict-volume-types, kind: ValidatingPolicy }
+  matchConditions:
+    - name: in-kube-system
+      expression: object.metadata.?namespace.orValue(request.namespace) == 'kube-system'

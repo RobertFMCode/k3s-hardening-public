@@ -1,0 +1,39 @@
+# Every container sets CPU and memory requests, so the scheduler places it
+# honestly, and a memory limit, so one pod can't exhaust a node. CPU limits are
+# left out on purpose: they throttle a container even when the node is idle.
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-requests-limits
+  annotations:
+    policies.kyverno.io/title: Require requests and a memory limit
+    policies.kyverno.io/category: Best Practices
+    policies.kyverno.io/severity: medium
+    policies.kyverno.io/subject: Pod
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+    # kube-system holds k3s's bundled components (Traefik, metrics-server,
+    # local-path-provisioner, ServiceLB). k3s reapplies their manifests, so
+    # resources set there wouldn't last; the policy covers what you deploy.
+    namespaceSelector:
+      matchExpressions:
+        - { key: kubernetes.io/metadata.name, operator: NotIn, values: [kube-system] }
+  variables:
+    - name: missing
+      # Ephemeral (debug) containers can't set resources, so they're not checked.
+      expression: >-
+        (object.spec.containers + object.spec.?initContainers.orValue([])).filter(c,
+        !has(c.resources) ||
+        !has(c.resources.requests) || !('cpu' in c.resources.requests) || !('memory' in c.resources.requests) ||
+        !has(c.resources.limits) || !('memory' in c.resources.limits))
+  validations:
+    - expression: variables.missing.size() == 0
+      messageExpression: >-
+        'Set resources.requests.cpu, resources.requests.memory and resources.limits.memory on: ' +
+        variables.missing.map(c, c.name).join(', ')

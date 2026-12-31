@@ -1,0 +1,63 @@
+# A pod that gets secret/lab/demo from Vault without the secret ever being a
+# Kubernetes Secret: the injector adds a Vault Agent init container, which signs
+# in with a Vault-only service account token and writes the secret to an in-memory
+# volume at /vault/secrets/demo.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: demo
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: demo-app
+  namespace: demo
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: demo-app
+  namespace: demo
+  annotations:
+    vault.hashicorp.com/agent-inject: "true"
+    vault.hashicorp.com/agent-pre-populate-only: "true"
+    vault.hashicorp.com/role: demo-app
+    # Sign in with a token issued only for Vault (audience "vault"), not the
+    # pod's normal token, which the API server would also accept.
+    vault.hashicorp.com/agent-service-account-token-volume-name: vault-token
+    vault.hashicorp.com/agent-inject-secret-demo: secret/data/lab/demo
+    # Readable only by the file's owner, the app's user.
+    vault.hashicorp.com/agent-inject-perms-demo: "0400"
+    vault.hashicorp.com/agent-run-as-user: "65534"
+    vault.hashicorp.com/agent-run-as-group: "65534"
+    vault.hashicorp.com/agent-inject-template-demo: |
+      {{- with secret "secret/data/lab/demo" -}}
+      DEMO_USER={{ .Data.data.username }}
+      DEMO_PASSWORD={{ .Data.data.password }}
+      {{- end }}
+spec:
+  serviceAccountName: demo-app
+  # Pod Security restricted. The app needs no Kubernetes API access, so the
+  # normal API token isn't mounted; Vault gets its own token below.
+  automountServiceAccountToken: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: { type: RuntimeDefault }
+  containers:
+    - name: app
+      image: busybox:1.37
+      command: ["sh", "-c", "sleep 3600"]
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities: { drop: [ALL] }
+        readOnlyRootFilesystem: true
+      resources:
+        requests: { cpu: 10m, memory: 16Mi }
+        limits: { memory: 32Mi }
+  volumes:
+    - name: vault-token
+      projected:
+        sources:
+          - serviceAccountToken: { path: token, audience: vault, expirationSeconds: 600 }

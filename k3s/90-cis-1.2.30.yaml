@@ -1,0 +1,10 @@
+# kube-bench k3s-cis-1.11 check 1.2.30. By default the API server stretches
+# projected service-account tokens to a year for older clients; with this off,
+# a token expires when it says it does (the kubelet refreshes mounted ones).
+# On a new cluster, pass it at create time instead:
+#   --k3s-arg "--kube-apiserver-arg=service-account-extend-token-expiration=false@server:0"
+# On the running one: copy into /etc/rancher/k3s/config.yaml.d/ on the server
+# node and restart it (scripts/apply-k3s-config.sh). "+" appends to the flags
+# k3s already has.
+kube-apiserver-arg+:
+  - service-account-extend-token-expiration=false

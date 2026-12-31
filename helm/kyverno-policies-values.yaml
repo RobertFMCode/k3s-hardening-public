@@ -1,0 +1,5 @@
+# helm upgrade --install kyverno-policies kyverno/kyverno-policies -n kyverno --version 3.10.0 -f helm/kyverno-policies-values.yaml
+# The Pod Security restricted profile: the 12 baseline policies plus 6 stricter
+# ones. A pod that breaks one is rejected. Exceptions: policies/*-exception.yaml.
+podSecurityStandard: restricted
+validationFailureAction: Enforce

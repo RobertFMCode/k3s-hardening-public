@@ -1,0 +1,52 @@
+# kube-bench server checks, adapted from aquasecurity/kube-bench job.yaml for k3s:
+# k3s keeps its config under /var/lib/rancher and /etc/rancher, and the
+# benchmark comes from kube-bench/cfg (see its README).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  namespace: kube-bench
+  labels: { app.kubernetes.io/name: kube-bench }
+  name: kube-bench-server
+spec:
+  template:
+    metadata:
+      labels: { app.kubernetes.io/name: kube-bench }
+    spec:
+      hostPID: true
+      restartPolicy: Never
+      nodeSelector:
+        node-role.kubernetes.io/control-plane: "true"
+      tolerations:
+        - operator: Exists
+      containers:
+        - name: kube-bench
+          image: docker.io/aquasec/kube-bench:v0.17.0
+          resources:
+            requests: { cpu: 100m, memory: 128Mi }
+            limits: { memory: 256Mi }
+          command: ["kube-bench", "run", "--benchmark", "k3s-cis-1.11"]
+          volumeMounts:
+            # One file at a time: a mounted ConfigMap folder also holds hidden ..data
+            # copies, which kube-bench loads too, so every check would run twice.
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/config.yaml, subPath: config.yaml, readOnly: true }
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/controlplane.yaml, subPath: controlplane.yaml, readOnly: true }
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/etcd.yaml, subPath: etcd.yaml, readOnly: true }
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/master.yaml, subPath: master.yaml, readOnly: true }
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/node.yaml, subPath: node.yaml, readOnly: true }
+            - { name: k3s-cfg, mountPath: /opt/kube-bench/cfg/k3s-cis-1.11/policies.yaml, subPath: policies.yaml, readOnly: true }
+            - { name: var-lib-rancher, mountPath: /var/lib/rancher, readOnly: true }
+            - { name: etc-rancher, mountPath: /etc/rancher, readOnly: true }
+            - { name: var-lib-kubelet, mountPath: /var/lib/kubelet, readOnly: true }
+            - { name: etc-systemd, mountPath: /etc/systemd, readOnly: true }
+            - { name: lib-systemd, mountPath: /lib/systemd, readOnly: true }
+            - { name: etc-cni-netd, mountPath: /etc/cni/net.d, readOnly: true }
+            - { name: usr-bin, mountPath: /usr/local/mount-from-host/bin, readOnly: true }
+      volumes:
+        - { name: k3s-cfg, configMap: { name: kube-bench-k3s-cfg } }
+        - { name: var-lib-rancher, hostPath: { path: /var/lib/rancher } }
+        - { name: etc-rancher, hostPath: { path: /etc/rancher } }
+        - { name: var-lib-kubelet, hostPath: { path: /var/lib/kubelet } }
+        - { name: etc-systemd, hostPath: { path: /etc/systemd } }
+        - { name: lib-systemd, hostPath: { path: /lib/systemd } }
+        - { name: etc-cni-netd, hostPath: { path: /etc/cni/net.d } }
+        - { name: usr-bin, hostPath: { path: /usr/bin } }

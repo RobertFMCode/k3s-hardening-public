@@ -1,0 +1,7 @@
+# helm upgrade --install kyverno kyverno/kyverno -n kyverno --create-namespace -f helm/kyverno-values.yaml
+features:
+  policyExceptions:
+    enabled: true
+    # Exceptions are only honoured in the kyverno namespace, which only cluster
+    # admins can write to, so a workload can't exempt itself.
+    namespace: kyverno

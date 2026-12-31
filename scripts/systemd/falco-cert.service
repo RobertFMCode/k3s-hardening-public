@@ -1,0 +1,10 @@
+# Keeps falcosidekick's Loki client certificate valid (scripts/falco-cert.sh).
+# A user unit on the laptop: install with the commands in the README.
+[Unit]
+Description=Renew falcosidekick's lab CA client certificate for Loki
+After=network-online.target
+
+[Service]
+Type=oneshot
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/projects/k3s-hardening/scripts/falco-cert.sh

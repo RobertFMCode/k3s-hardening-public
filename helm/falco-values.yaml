@@ -1,0 +1,75 @@
+# helm upgrade --install falco falcosecurity/falco -n falco --create-namespace --version 9.2.2 -f helm/falco-values.yaml
+driver:
+  kind: modern_ebpf
+  modernEbpf:
+    # Capabilities (BPF, PERFMON, SYS_RESOURCE, SYS_PTRACE) instead of privileged.
+    leastPrivileged: true
+collectors:
+  containerEngine:
+    engines:
+      # k3s's containerd only. The defaults also mount the Docker and Podman
+      # sockets, which on a k3d node would be the laptop's own Docker.
+      docker: { enabled: false }
+      podman: { enabled: false }
+      containerd: { enabled: false }
+      cri:
+        enabled: true
+        sockets: ["/run/k3s/containerd/containerd.sock"]
+falcosidekick:
+  enabled: true
+  webui: { enabled: false }
+  # Pod Security restricted: it only forwards events over HTTP.
+  podSecurityContext:
+    runAsUser: 1234
+    runAsGroup: 1234
+    fsGroup: 1234
+    runAsNonRoot: true
+    seccompProfile: { type: RuntimeDefault }
+  securityContext:
+    allowPrivilegeEscalation: false
+    capabilities: { drop: [ALL] }
+    readOnlyRootFilesystem: true
+  resources:
+    requests: { cpu: 20m, memory: 64Mi }
+    limits: { memory: 128Mi }
+  # The client certificate for Loki: Secret falco-loki-tls, a 24-hour certificate
+  # from the lab CA kept valid by scripts/falco-cert.sh (see the README).
+  extraVolumes:
+    - name: loki-tls
+      secret: { secretName: falco-loki-tls, defaultMode: 0440 }
+  extraVolumeMounts:
+    - { name: loki-tls, mountPath: /etc/loki-tls, readOnly: true }
+  config:
+    mutualtlsclient:
+      certfile: /etc/loki-tls/client.crt
+      keyfile: /etc/loki-tls/client.key
+      # Caddy serves a public (Let's Encrypt) certificate, so check it against the
+      # image's system roots rather than the lab CA.
+      cacertfile: /etc/ssl/certs/ca-certificates.crt
+    loki:
+      # Loki on the monitoring host, through Caddy (HTTPS), which lets a push
+      # through only with a lab CA certificate for a listed name: here
+      # falco.lab.example.com. No password. Every event gets these labels too.
+      hostport: https://loki.lab.example.com
+      mutualtls: true
+      extralabels: ""
+    customfields: "cluster:k3d-lab,source_app:falco"
+    syslog:
+      # The Wazuh manager, as JSON over TCP (homelab-iac wazuh_server: decoder,
+      # rules 100300-100307, and port 514 open to the admin laptop only). Events
+      # reach Loki as before.
+      host: 198.18.30.24
+      port: "514"
+      protocol: tcp
+      format: json
+falcoctl:
+  # The helpers that fetch and update Falco's rules; the chart sets no resources.
+  artifact:
+    install:
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
+    follow:
+      resources:
+        requests: { cpu: 10m, memory: 32Mi }
+        limits: { memory: 128Mi }
